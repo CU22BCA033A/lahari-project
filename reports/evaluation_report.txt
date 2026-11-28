@@ -1,0 +1,69 @@
+============================================================
+SMART MATCHING EVALUATION
+============================================================
+Weights: {'text': 0.45, 'category': 0.1, 'location': 0.15, 'color': 0.15, 'time': 0.15}
+                Setting  Top-1   Top-3
+All factors (our model) 90.7 % 100.0 %
+   Text only (baseline) 55.3 %  82.0 %
+           Without text 86.0 %  94.7 %
+       Without category 89.3 %  97.3 %
+       Without location 88.7 %  99.3 %
+          Without color 90.7 %  98.0 %
+           Without time 71.3 %  90.0 %
+
+============================================================
+AUTO-CATEGORISATION CLASSIFIER EVALUATION
+============================================================
+Train size = 336, Test size = 84
+
+--- Naive Bayes: accuracy = 97.6 % ---
+                    precision    recall  f1-score   support
+
+       Electronics       1.00      1.00      1.00        14
+Books & Stationery       0.89      1.00      0.94         8
+        ID & Cards       1.00      1.00      1.00        11
+              Bags       1.00      1.00      1.00         6
+          Clothing       0.88      1.00      0.93         7
+       Accessories       1.00      0.88      0.93         8
+              Keys       1.00      1.00      1.00         6
+     Water Bottles       1.00      0.90      0.95        10
+           Wallets       1.00      1.00      1.00         6
+      Sports Items       1.00      1.00      1.00         8
+
+          accuracy                           0.98        84
+         macro avg       0.98      0.98      0.98        84
+      weighted avg       0.98      0.98      0.98        84
+
+
+--- Logistic Regression: accuracy = 97.6 % ---
+                    precision    recall  f1-score   support
+
+       Electronics       1.00      1.00      1.00        14
+Books & Stationery       0.89      1.00      0.94         8
+        ID & Cards       1.00      1.00      1.00        11
+              Bags       1.00      1.00      1.00         6
+          Clothing       0.88      1.00      0.93         7
+       Accessories       1.00      0.88      0.93         8
+              Keys       1.00      1.00      1.00         6
+     Water Bottles       1.00      0.90      0.95        10
+           Wallets       1.00      1.00      1.00         6
+      Sports Items       1.00      1.00      1.00         8
+
+          accuracy                           0.98        84
+         macro avg       0.98      0.98      0.98        84
+      weighted avg       0.98      0.98      0.98        84
+
+Best model: Naive Bayes
+
+Confusion matrix (rows = true, columns = predicted):
+                    Electronics  Books & Stationery  ID & Cards  Bags  Clothing  Accessories  Keys  Water Bottles  Wallets  Sports Items
+Electronics                  14                   0           0     0         0            0     0              0        0             0
+Books & Stationery            0                   8           0     0         0            0     0              0        0             0
+ID & Cards                    0                   0          11     0         0            0     0              0        0             0
+Bags                          0                   0           0     6         0            0     0              0        0             0
+Clothing                      0                   0           0     0         7            0     0              0        0             0
+Accessories                   0                   0           0     0         1            7     0              0        0             0
+Keys                          0                   0           0     0         0            0     6              0        0             0
+Water Bottles                 0                   1           0     0         0            0     0              9        0             0
+Wallets                       0                   0           0     0         0            0     0              0        6             0
+Sports Items                  0                   0           0     0         0            0     0              0        0             8
