@@ -298,6 +298,7 @@ def admin_dashboard():
         "admin/analytics.html", tab="analytics",
         k=analytics.key_numbers(items), insights=analytics.insights(items),
         campus=analytics.campus_map(items), hotspots=analytics.hotspot_table(items),
+        hs=analytics.hotspot_summary(items),
         heatmap=analytics.location_time_heatmap(items),
         return_rows=analytics.return_rate_rows(items),
         charts={"hours": analytics.peak_hours_chart(items),

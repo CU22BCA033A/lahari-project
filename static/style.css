@@ -318,3 +318,70 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
 @media (min-width: 600px) and (max-width: 860px) {
   .cols-3, .cols-4, .cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* =============================================================
+   Hotspot analysis (professional dashboard style)
+   ============================================================= */
+.section-head { margin-top: 34px; margin-bottom: 14px; }
+.eyebrow { font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--primary); }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+
+.kpi { padding: 16px 18px; border-top: 3px solid #cbd5e1; }
+.kpi-accent { border-top-color: var(--accent); }
+.kpi-label { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.kpi-value { font-size: 1.35rem; font-weight: 800; margin: 6px 0 2px; line-height: 1.2; }
+.kpi-detail { font-size: .82rem; color: var(--muted); }
+.kpi-detail b { color: var(--ink); }
+
+.campus-map svg { width: 100%; height: auto; display: block; border-radius: 12px; background: #fbfcfe;
+  border: 1px solid var(--border); }
+.campus-map .zone-label { font: 700 12px Inter, sans-serif; letter-spacing: .08em; fill: #64748b; }
+.campus-map .zone-value { font: 500 12px Inter, sans-serif; fill: #64748b; }
+.campus-map .place-label { font: 600 13px Inter, sans-serif; fill: #1e293b; paint-order: stroke;
+  stroke: #fbfcfe; stroke-width: 4px; stroke-linejoin: round; }
+.campus-map .bubble-value { font: 800 15px Inter, sans-serif; fill: #ffffff; }
+.campus-map g.place circle { transition: fill-opacity .15s; }
+.campus-map g.place:hover circle { fill-opacity: 1; }
+.map-legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 12px;
+  font-size: .8rem; color: var(--muted); }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-item .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+.rank-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.rank-table th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted); font-weight: 700; padding: 0 6px 8px; border-bottom: 1px solid var(--border); }
+.rank-table td { padding: 9px 6px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+.rank-table tr:last-child td { border-bottom: none; }
+.rank-table .rank { color: var(--muted); font-weight: 700; width: 24px; font-variant-numeric: tabular-nums; }
+.rank-table .rank-name { font-weight: 600; margin-bottom: 5px; }
+.rank-table tr.is-top .rank { color: #c2410c; }
+.bar.thin { height: 5px; }
+
+.scale-legend { display: flex; align-items: center; gap: 8px; font-size: .78rem; color: var(--muted); }
+.scale-legend .scale { display: flex; width: 150px; height: 8px; border-radius: 99px; overflow: hidden; }
+.scale-legend .scale i { flex: 1; }
+table.heat-pro { border-spacing: 2px; margin-top: 8px; }
+.heat-pro thead th { font-size: .74rem; font-weight: 700; color: var(--ink); padding: 6px 4px; }
+.heat-pro thead th span { display: block; font-weight: 500; color: var(--muted); font-size: .7rem; }
+.heat-pro td { border-radius: 4px; font-variant-numeric: tabular-nums; padding: 9px 4px; }
+.heat-pro td.peak { box-shadow: inset 0 0 0 2px var(--accent); }
+.heat-pro .total-col { width: 150px; background: transparent !important; }
+.heat-pro .total-cell { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.heat-pro .total-cell .bar { flex: 1; }
+.heat-pro tfoot td.foot { background: transparent; color: var(--ink); font-weight: 700; border-top: 1px solid var(--border);
+  border-radius: 0; }
+.heat-pro tfoot th { border-top: 1px solid var(--border); }
+
+.rate { display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: .8rem;
+  background: #f1f5f9; color: #334155; }
+.rate-low { background: #fee2e2; color: #991b1b; }
+.rate-high { background: #dcfce7; color: #166534; }
+.table .total-cell { display: flex; align-items: center; gap: 10px; }
+.table .total-cell .bar { flex: 1; }
+.table .total-cell b { width: 26px; text-align: right; }
+.table td:first-child { white-space: nowrap; }
+@media (max-width: 860px) {
+  .campus-map { overflow-x: auto; }
+  .campus-map svg { min-width: 720px; }    /* readable on phones: swipe sideways to see the whole map */
+}

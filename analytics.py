@@ -106,10 +106,22 @@ def key_numbers(items):
 # ---------------------------------------------------------------
 # HOTSPOTS
 # ---------------------------------------------------------------
+# Campus ZONES: groups of nearby places. Used to add up losses per area of the campus.
+ZONES = {
+    "Entrance": ["Main Gate", "Bus Stop", "Parking Area", "Admin Office"],
+    "Academic": ["Library", "Classroom Block A", "Classroom Block B", "Computer Lab", "Auditorium"],
+    "Food court": ["Canteen"],
+    "Sports": ["Sports Ground"],
+    "Residential": ["Boys Hostel", "Girls Hostel"],
+}
+ZONE_OF = {place: zone for zone, places in ZONES.items() for place in places}
+
+
 def hotspot_table(items):
     """
-    One row per location: number of lost items, share of all losses,
-    the busiest time slot there and the most lost category there.
+    One row per location (biggest hotspot first) with:
+    number of lost items, share of all losses, CUMULATIVE share,
+    busiest time slot, most lost category and the return rate there.
     """
     lost = lost_items(items)
     by_location = defaultdict(list)
@@ -117,26 +129,60 @@ def hotspot_table(items):
         by_location[item["location"]].append(item)
     rows = []
     for location, group in by_location.items():
+        returned = sum(i["status"] == "Returned" for i in group)
         rows.append({
             "location": location,
+            "zone": ZONE_OF.get(location, "Other"),
             "count": len(group),
             "share": len(group) / len(lost) * 100,
             "peak_time": Counter(i["time_slot"] for i in group).most_common(1)[0][0],
             "top_category": Counter(i["category"] for i in group).most_common(1)[0][0],
+            "return_rate": returned / len(group) * 100,
         })
     rows.sort(key=lambda r: r["count"], reverse=True)
     top = rows[0]["count"] if rows else 1
+    running = 0
     for r in rows:
+        running += r["share"]
+        r["cumulative"] = running          # e.g. top 3 places together = 42% of losses
         r["bar"] = r["count"] / top * 100
     return rows
 
 
-# Where each building is DRAWN on the map. Same as config.LOCATIONS, only a few
-# boxes are nudged a little so that they do not overlap in the picture.
+def zone_table(items):
+    """Lost items per campus zone (bigger area than a single place)."""
+    lost = lost_items(items)
+    counts = Counter(ZONE_OF.get(i["location"], "Other") for i in lost)
+    return [{"zone": z, "count": n, "share": n / len(lost) * 100} for z, n in counts.most_common()]
+
+
+def hotspot_summary(items):
+    """The four key numbers shown at the top of the hotspot section."""
+    table = hotspot_table(items)
+    if not table:
+        return None
+    lost = lost_items(items)
+    cell, cell_count = Counter((i["location"], i["time_slot"]) for i in lost).most_common(1)[0]
+    zones = zone_table(items)
+    worst_return = min((r for r in table if r["count"] >= 10), key=lambda r: r["return_rate"],
+                       default=table[-1])
+    return {
+        "top": table[0],
+        "top3_share": table[min(2, len(table) - 1)]["cumulative"],
+        "top3_names": [r["location"] for r in table[:3]],
+        "risk_place": cell[0], "risk_slot": cell[1], "risk_count": cell_count,
+        "zone": zones[0],
+        "worst_return": worst_return,
+    }
+
+
+# Where each place is DRAWN on the map. Same as config.LOCATIONS, only a few
+# points are nudged a little so that the labels do not overlap in the picture.
 MAP_POSITIONS = dict(LOCATIONS)
-MAP_POSITIONS.update({"Main Gate": (-10, 385), "Bus Stop": (50, 490), "Parking Area": (120, 280),
-                      "Computer Lab": (530, 470), "Classroom Block B": (580, 320),
-                      "Canteen": (680, 520), "Girls Hostel": (860, 710)})
+MAP_POSITIONS.update({"Main Gate": (-10, 385), "Bus Stop": (50, 500), "Parking Area": (130, 275),
+                      "Computer Lab": (540, 480), "Classroom Block B": (590, 320),
+                      "Canteen": (715, 520), "Girls Hostel": (860, 700),
+                      "Auditorium": (390, 610)})
 CAMPUS_ROADS = [
     ("Main Gate", "Bus Stop"), ("Main Gate", "Parking Area"), ("Main Gate", "Admin Office"),
     ("Admin Office", "Library"), ("Library", "Classroom Block A"), ("Library", "Computer Lab"),
@@ -145,57 +191,89 @@ CAMPUS_ROADS = [
     ("Classroom Block B", "Sports Ground"), ("Canteen", "Boys Hostel"),
     ("Boys Hostel", "Girls Hostel"), ("Auditorium", "Canteen"), ("Parking Area", "Classroom Block A"),
 ]
-MAP_LEFT, MAP_TOP = -80, 770           # map coordinates of the picture's top-left corner
-BOX_W, BOX_H = 118, 74
+MAP_LEFT, MAP_TOP = -90, 790        # map coordinates of the picture's top-left corner
+MAP_WIDTH, MAP_HEIGHT = 1080, 620
+MAX_RADIUS, MIN_RADIUS = 44, 9
+
+
+def bubble_radius(count, top):
+    """Circle AREA grows with the number of losses (so radius grows with the square root)."""
+    return MIN_RADIUS + (MAX_RADIUS - MIN_RADIUS) * (count / top) ** 0.5 if top else MIN_RADIUS
 
 
 def campus_map(items):
     """
-    Data for the SVG campus map: every building is a box, darker blue = more losses.
-    (SVG y goes DOWN, our map y goes UP, so we flip it.)
+    Data for the SVG hotspot map:
+      * light grey areas  = campus zones (with their total losses)
+      * grey lines        = campus roads
+      * blue circles      = places; bigger circle = more items lost there (top hotspot in orange)
+    (SVG y goes DOWN while our map y goes UP, so we flip y.)
     """
     counts = Counter(i["location"] for i in lost_items(items))
     top = max(counts.values()) if counts else 1
+    rank = {loc: n for n, (loc, _) in enumerate(counts.most_common(), start=1)}
+    zone_counts = {z["zone"]: z for z in zone_table(items)}
 
     def to_svg(x, y):
         return x - MAP_LEFT, MAP_TOP - y
 
-    buildings = []
+    places = []
     for name, (x, y) in MAP_POSITIONS.items():
         sx, sy = to_svg(x, y)
-        level = counts.get(name, 0) / top
-        words = name.split()
-        lines = [" ".join(words[:1]), " ".join(words[1:])] if len(name) > 11 else [name]
-        buildings.append({"name": name, "lines": [l for l in lines if l], "count": counts.get(name, 0),
-                          "x": sx - BOX_W / 2, "y": sy - BOX_H / 2, "cx": sx, "cy": sy,
-                          "w": BOX_W, "h": BOX_H, "fill": heat_color(level),
-                          "text": text_color(level)})
+        n = counts.get(name, 0)
+        r = bubble_radius(n, top)
+        places.append({"name": name, "count": n, "rank": rank.get(name), "cx": sx, "cy": sy, "r": round(r, 1),
+                       "label_y": sy + r + 16, "inside": r >= 17,
+                       "color": ORANGE if rank.get(name) == 1 else BLUE})
+    # zones: a rounded box around the circles and labels of each zone (room for the zone name on top)
+    zones = []
+    for zone, members in ZONES.items():
+        ps = [p for p in places if p["name"] in members]
+        x0 = min(p["cx"] - max(p["r"], 50) for p in ps) - 10
+        x1 = max(p["cx"] + max(p["r"], 50) for p in ps) + 10
+        y0 = min(p["cy"] - p["r"] for p in ps) - 48
+        y1 = max(p["label_y"] for p in ps) + 14
+        info = zone_counts.get(zone, {"count": 0, "share": 0})
+        zones.append({"name": zone, "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0,
+                      "count": info["count"], "share": info["share"]})
     roads = []
     for a, b in CAMPUS_ROADS:
         x1, y1 = to_svg(*MAP_POSITIONS[a])
         x2, y2 = to_svg(*MAP_POSITIONS[b])
         roads.append({"x1": x1, "y1": y1, "x2": x2, "y2": y2})
-    legend = [heat_color(i / 5) for i in range(6)]
-    return {"buildings": buildings, "roads": roads, "width": 1060, "height": 575,
-            "legend": legend, "max": top}
+    # size legend: three example circles
+    legend = [{"value": v, "r": round(bubble_radius(v, top), 1)}
+              for v in sorted({max(1, round(top / 4)), max(1, round(top / 2)), top})]
+    return {"places": places, "zones": zones, "roads": roads, "legend": legend,
+            "width": MAP_WIDTH, "height": MAP_HEIGHT}
 
 
 def location_time_heatmap(items):
-    """Location x time-slot counts, as rows of coloured cells for an HTML table."""
+    """
+    Location x time-slot counts as rows of coloured cells (an HTML table),
+    plus row totals, column totals and the single busiest cell.
+    """
     lost = lost_items(items)
     counts = Counter((i["location"], i["time_slot"]) for i in lost)
     totals = Counter(i["location"] for i in lost)
+    slot_totals = Counter(i["time_slot"] for i in lost)
     top = max(counts.values()) if counts else 1
+    busiest = counts.most_common(1)[0][0] if counts else None
+    top_total = max(totals.values()) if totals else 1
     rows = []
-    for location, _ in totals.most_common():
+    for location, total in totals.most_common():
         cells = []
         for slot in SLOT_ORDER:
             value = counts.get((location, slot), 0)
             level = value / top
-            cells.append({"value": value, "bg": heat_color(level), "fg": text_color(level)})
-        rows.append({"label": location, "cells": cells, "total": totals[location]})
+            cells.append({"value": value, "bg": heat_color(level) if value else "#f8fafc",
+                          "fg": text_color(level), "peak": (location, slot) == busiest})
+        rows.append({"label": location, "cells": cells, "total": total,
+                     "total_bar": total / top_total * 100})
     columns = [s.replace(" (", "|(").split("|") for s in SLOT_ORDER]   # ["Lunch", "(12-14)"]
-    return {"columns": columns, "rows": rows}
+    column_totals = [slot_totals.get(s, 0) for s in SLOT_ORDER]
+    return {"columns": columns, "rows": rows, "column_totals": column_totals, "grand_total": len(lost),
+            "scale": [heat_color(i / 5) for i in range(6)], "max": top}
 
 
 # ---------------------------------------------------------------
