@@ -47,7 +47,8 @@ python evaluate.py        # prints all evaluation results -> reports/evaluation_
 
 | File | What it does |
 |---|---|
-| `app.py` | The Streamlit web app (all pages) |
+| `app.py` | The Streamlit web app (all pages and logic) |
+| `ui.py` | **Design**: colour palette, CSS styling, cards, status pills, match cards |
 | `config.py` | **All settings in one place**: categories, campus locations, colours, **match weights**, expiry days, admin password |
 | `database.py` | SQLite functions (create tables, insert, read, update) |
 | `generate_data.py` | Generates the realistic synthetic dataset (with true lost–found pairs) |
@@ -119,9 +120,11 @@ You can tune the weights live in **Admin → ⚖️ Tune Weights**.
 
 ### 4.4 Hotspot analysis & insights (`analytics.py`)
 
-* Campus **bubble map** of losses, **bar chart** of losses per location,
-* **Heatmap** location × time slot and **heatmap** day of week × hour,
-* Peak loss hours, most commonly lost categories, **categories per month**,
+* **Campus hotspot map** – every building drawn on a campus map, darker blue = more losses,
+* **Top hotspots ranking** – each place with its share of losses, busiest time slot and most lost category,
+* **Heatmap** location × time slot ("when & where"),
+* Peak loss hours and losses by day of week (the peak bar is highlighted in orange),
+* Most commonly lost categories, **categories per month**,
 * **Return rate** (overall and per category) and **average time to return**,
 * Auto-generated text insights, e.g. *"Canteen is the biggest hotspot with 17 % of all losses"*.
 
@@ -183,7 +186,18 @@ test set).
 
 ---
 
-## 7. Database tables (SQLite)
+## 7. Design
+
+* Custom theme (`.streamlit/config.toml` + `ui.py`): navy sidebar, white cards on a light background,
+  Inter font, rounded corners.
+* All text colours meet **WCAG AA contrast**; status pills use dark text on a light tint
+  (🟡 Reported, 🔵 Matched, 🟣 Claimed, 🟢 Returned).
+* Charts use one blue colour scale for "how many" and orange only to highlight the peak; the category
+  palette was checked to be colour-blind safe.
+* Match suggestions are shown as cards with a confidence ring and a bar for every factor, so it is easy to
+  explain **why** an item matched.
+
+## 8. Database tables (SQLite)
 
 **items** – `id, report_type (lost/found), item_name, category, description, color, location, date_time,
 photo_path, kept_at, reporter_name, contact, verification_question, verification_answer, status, created_at,
@@ -194,7 +208,7 @@ claimed_at, admin_status (Pending / Returned / Rejected)`
 
 ---
 
-## 8. Possible future improvements
+## 9. Possible future improvements
 
 * Image similarity using a pre-trained CNN to compare photos.
 * Sentence embeddings (e.g. BERT) instead of TF-IDF to understand synonyms better.

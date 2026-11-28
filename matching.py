@@ -106,7 +106,7 @@ def score_candidates(query, candidates, vectorizer, weights=None, candidate_vect
     """
     query      : one report (a dict or pandas Series)
     candidates : DataFrame of reports of the OPPOSITE type
-    returns    : candidates with one column per factor + 'match_score'
+    returns    : candidates with one '<factor>_score' column per factor + 'match_score'
     """
     weights = weights or MATCH_WEIGHTS   # (candidate_vectors: optional, pre-computed for speed)
     if candidates.empty:
@@ -118,22 +118,22 @@ def score_candidates(query, candidates, vectorizer, weights=None, candidate_vect
     query_vector = vectorizer.transform([item_text(query)])
     if candidate_vectors is None:
         candidate_vectors = vectorizer.transform(candidates.apply(item_text, axis=1))
-    result["text"] = cosine_similarity(query_vector, candidate_vectors)[0]
+    result["text_score"] = cosine_similarity(query_vector, candidate_vectors)[0]
 
     # 2-5. the other factors
-    result["category"] = [category_score(query["category"], c) for c in candidates["category"]]
-    result["location"] = [location_score(query["location"], l) for l in candidates["location"]]
-    result["color"] = [color_score(query["color"], c) for c in candidates["color"]]
+    result["category_score"] = [category_score(query["category"], c) for c in candidates["category"]]
+    result["location_score"] = [location_score(query["location"], l) for l in candidates["location"]]
+    result["color_score"] = [color_score(query["color"], c) for c in candidates["color"]]
 
     query_time = pd.Timestamp(query["date_time"])
     if query["report_type"] == "lost":
-        result["time"] = [time_score(query_time, t) for t in candidates["date_time"]]
+        result["time_score"] = [time_score(query_time, t) for t in candidates["date_time"]]
     else:
-        result["time"] = [time_score(t, query_time) for t in candidates["date_time"]]
+        result["time_score"] = [time_score(t, query_time) for t in candidates["date_time"]]
 
     # weighted sum (divide by total weight so the score stays 0..1 when sliders change)
     total_weight = sum(weights.values()) or 1
-    result["match_score"] = sum(weights[f] * result[f] for f in FACTORS) / total_weight
+    result["match_score"] = sum(weights[f] * result[f + "_score"] for f in FACTORS) / total_weight
     return result.sort_values("match_score", ascending=False)
 
 
