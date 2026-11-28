@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h1>🔐 Admin dashboard</h1>
+  <p>Manage reports, verify claims and explore the analytics.</p>
+</div>
+{% if temporary_storage %}
+  <div class="notice">⚠️ <b>Demo storage:</b> no <code>DATABASE_URL</code> is set, so data lives in a temporary
+    SQLite file and resets when the server restarts. Connect a free Postgres database to keep data (see README).</div>
+{% endif %}
+<nav class="tabs">
+  <a href="{{ url_for('admin_dashboard') }}" class="{{ 'active' if tab == 'analytics' }}">📊 Analytics</a>
+  <a href="{{ url_for('admin_items') }}" class="{{ 'active' if tab == 'items' }}">📋 Items</a>
+  <a href="{{ url_for('admin_claims') }}" class="{{ 'active' if tab == 'claims' }}">✅ Claims</a>
+  <a href="{{ url_for('admin_evaluation') }}" class="{{ 'active' if tab == 'evaluation' }}">🧪 Model evaluation</a>
+  <a href="{{ url_for('admin_tune') }}" class="{{ 'active' if tab == 'tune' }}">⚖️ Tune weights</a>
+  <a href="{{ url_for('admin_expired') }}" class="{{ 'active' if tab == 'expired' }}">⏰ Expired</a>
+</nav>
+{% block admin %}{% endblock %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
+{% endblock %}

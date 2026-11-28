@@ -18,7 +18,6 @@ The weights are in config.MATCH_WEIGHTS.
 import math
 
 import numpy as np
-import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -27,26 +26,33 @@ from config import (COLOR_FAMILIES, LOCATIONS, MATCH_WEIGHTS,
 
 FACTORS = ["text", "category", "location", "color", "time"]
 
+FACTOR_EXPLANATIONS = {
+    "text": "TF-IDF cosine similarity of item name + description",
+    "category": "1 if both reports have the same category, else 0",
+    "location": "1 for same place, decreases with distance on the campus map",
+    "color": "1 same colour, 0.5 similar colour family, 0 otherwise",
+    "time": "1 if found right after lost, falls to 0 at a 30-day gap",
+}
+
 
 # ---------------------------------------------------------------
 # Factor 1: TEXT SIMILARITY (TF-IDF + cosine similarity)
 # ---------------------------------------------------------------
-def item_text(row):
+def item_text(item):
     """The text we compare = item name + description."""
-    return f"{row['item_name']} {row['description']}"
+    return f"{item['item_name']} {item['description']}"
 
 
-def build_vectorizer(items_df):
+def build_vectorizer(items):
     """
     TF-IDF turns every description into a vector of numbers.
-      TF  (term frequency)  = how often a word appears in this description
+      TF  (term frequency)   = how often a word appears in this description
       IDF (inverse doc freq) = rare words (like 'Samsung', 'cracked') get a
                                higher weight than common words (like 'found')
     ngram_range=(1, 2) also uses word pairs such as 'cracked screen'.
     """
-    vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2),
-                                 sublinear_tf=True)
-    vectorizer.fit(items_df.apply(item_text, axis=1))
+    vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), sublinear_tf=True)
+    vectorizer.fit([item_text(i) for i in items])
     return vectorizer
 
 
@@ -95,79 +101,91 @@ def time_score(lost_time, found_time):
     gap_days = (found_time - lost_time).total_seconds() / 86400
     if gap_days < -0.5:
         return 0.0
-    gap_days = max(gap_days, 0)
-    return max(0.0, 1 - gap_days / MAX_TIME_GAP_DAYS)
+    return max(0.0, 1 - max(gap_days, 0) / MAX_TIME_GAP_DAYS)
 
 
-# ---------------------------------------------------------------
-# Combine everything
-# ---------------------------------------------------------------
-def score_candidates(query, candidates, vectorizer, weights=None, candidate_vectors=None):
-    """
-    query      : one report (a dict or pandas Series)
-    candidates : DataFrame of reports of the OPPOSITE type
-    returns    : candidates with one '<factor>_score' column per factor + 'match_score'
-    """
-    weights = weights or MATCH_WEIGHTS   # (candidate_vectors: optional, pre-computed for speed)
-    if candidates.empty:
-        return candidates.assign(match_score=[])
-
-    result = candidates.copy()
-
-    # 1. text similarity
-    query_vector = vectorizer.transform([item_text(query)])
-    if candidate_vectors is None:
-        candidate_vectors = vectorizer.transform(candidates.apply(item_text, axis=1))
-    result["text_score"] = cosine_similarity(query_vector, candidate_vectors)[0]
-
-    # 2-5. the other factors
-    result["category_score"] = [category_score(query["category"], c) for c in candidates["category"]]
-    result["location_score"] = [location_score(query["location"], l) for l in candidates["location"]]
-    result["color_score"] = [color_score(query["color"], c) for c in candidates["color"]]
-
-    query_time = pd.Timestamp(query["date_time"])
+def factor_scores(query, candidate, text_sim):
+    """All five factor scores for one pair of reports, as a dictionary."""
     if query["report_type"] == "lost":
-        result["time_score"] = [time_score(query_time, t) for t in candidates["date_time"]]
+        t = time_score(query["date_time"], candidate["date_time"])
     else:
-        result["time_score"] = [time_score(t, query_time) for t in candidates["date_time"]]
+        t = time_score(candidate["date_time"], query["date_time"])
+    return {
+        "text": float(text_sim),
+        "category": category_score(query["category"], candidate["category"]),
+        "location": location_score(query["location"], candidate["location"]),
+        "color": color_score(query["color"], candidate["color"]),
+        "time": t,
+    }
 
-    # weighted sum (divide by total weight so the score stays 0..1 when sliders change)
-    total_weight = sum(weights.values()) or 1
-    result["match_score"] = sum(weights[f] * result[f + "_score"] for f in FACTORS) / total_weight
-    return result.sort_values("match_score", ascending=False)
+
+def combine(scores, weights):
+    """Weighted sum, divided by the total weight so the result stays between 0 and 1."""
+    total = sum(weights.values()) or 1
+    return sum(weights[f] * scores[f] for f in FACTORS) / total
 
 
-def find_top_matches(query, items_df, top_n=TOP_N_MATCHES, weights=None, only_open=True):
+# ---------------------------------------------------------------
+# Find the best matches for one report
+# ---------------------------------------------------------------
+def find_top_matches(query, items, top_n=TOP_N_MATCHES, weights=None, only_open=True):
     """
-    Return the top N matches for one report.
+    Return the top N matches for one report, best first.
     Lost report  -> search in found reports, and the other way round.
     only_open=True skips items that are already Claimed/Returned.
+    Each result is a dict: {"item": ..., "scores": {...}, "match_score": 0.83}
     """
+    weights = weights or MATCH_WEIGHTS
     opposite = "found" if query["report_type"] == "lost" else "lost"
-    candidates = items_df[(items_df["report_type"] == opposite) & (items_df["id"] != query["id"])]
+    candidates = [i for i in items if i["report_type"] == opposite and i["id"] != query["id"]]
     if only_open:
-        candidates = candidates[candidates["status"].isin(["Reported", "Matched"])]
-    if candidates.empty:
-        return candidates
+        candidates = [i for i in candidates if i["status"] in ("Reported", "Matched")]
+    if not candidates:
+        return []
 
-    vectorizer = build_vectorizer(items_df)
-    scored = score_candidates(query, candidates, vectorizer, weights)
-    return scored.head(top_n)
+    vectorizer = build_vectorizer(items)
+    query_vector = vectorizer.transform([item_text(query)])
+    candidate_vectors = vectorizer.transform([item_text(c) for c in candidates])
+    text_sims = cosine_similarity(query_vector, candidate_vectors)[0]
+
+    results = []
+    for candidate, text_sim in zip(candidates, text_sims):
+        scores = factor_scores(query, candidate, text_sim)
+        results.append({"item": candidate, "scores": scores,
+                        "match_score": combine(scores, weights)})
+    results.sort(key=lambda r: r["match_score"], reverse=True)
+    return results[:top_n]
+
+
+# ---------------------------------------------------------------
+# Score MATRICES (used for evaluation and weight tuning)
+# ---------------------------------------------------------------
+def factor_matrices(lost_items, found_items, all_items):
+    """
+    Compute every factor for EVERY (lost, found) pair once.
+    Result: {"text": matrix, "category": matrix, ...}, each matrix has
+    one row per lost item and one column per found item.
+    Changing the weights afterwards is then just a weighted sum of matrices,
+    which is very fast.
+    """
+    vectorizer = build_vectorizer(all_items)
+    lost_vectors = vectorizer.transform([item_text(i) for i in lost_items])
+    found_vectors = vectorizer.transform([item_text(i) for i in found_items])
+    matrices = {"text": cosine_similarity(lost_vectors, found_vectors)}
+    for factor in ["category", "location", "color", "time"]:
+        matrices[factor] = np.zeros((len(lost_items), len(found_items)))
+    for r, lost in enumerate(lost_items):
+        for c, found in enumerate(found_items):
+            matrices["category"][r, c] = category_score(lost["category"], found["category"])
+            matrices["location"][r, c] = location_score(lost["location"], found["location"])
+            matrices["color"][r, c] = color_score(lost["color"], found["color"])
+            matrices["time"][r, c] = time_score(lost["date_time"], found["date_time"])
+    return matrices
 
 
 def weights_table(weights=None):
-    """Small table that explains the weights (for showing in the app)."""
+    """Rows that explain the weights (shown in the admin pages)."""
     weights = weights or MATCH_WEIGHTS
-    explanations = {
-        "text": "TF-IDF cosine similarity of item name + description",
-        "category": "1 if both reports have the same category, else 0",
-        "location": "1 for same place, decreases with distance on campus map",
-        "color": "1 same colour, 0.5 similar colour family, 0 otherwise",
-        "time": "1 if found right after lost, falls to 0 at a 30-day gap",
-    }
     total = sum(weights.values()) or 1
-    return pd.DataFrame({
-        "Factor": FACTORS,
-        "Weight": [round(weights[f] / total, 3) for f in FACTORS],
-        "How it is calculated": [explanations[f] for f in FACTORS],
-    })
+    return [{"factor": f, "weight": round(weights[f] / total, 3),
+             "how": FACTOR_EXPLANATIONS[f]} for f in FACTORS]

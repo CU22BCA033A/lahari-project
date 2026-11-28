@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Smart Lost & Found{% endblock %} · Campus portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔎</text></svg>">
+</head>
+<body>
+{% set ep = request.endpoint or '' %}
+<header class="topbar">
+  <button class="menu-toggle" data-menu-toggle aria-label="Open menu">☰</button>
+  <a class="brand" href="{{ url_for('home') }}"><div class="brand-logo">🔎</div>
+    <div class="brand-name">Smart Lost &amp; Found</div></a>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('home') }}">
+      <div class="brand-logo">🔎</div>
+      <div><div class="brand-name">Smart Lost &amp; Found</div><div class="brand-sub">Campus portal</div></div>
+    </a>
+    <nav class="nav">
+      <a href="{{ url_for('home') }}" class="{{ 'active' if ep == 'home' }}">🏠 Home</a>
+      <a href="{{ url_for('report', report_type='lost') }}"
+         class="{{ 'active' if ep == 'report' and request.view_args.report_type == 'lost' }}">📝 Report lost item</a>
+      <a href="{{ url_for('report', report_type='found') }}"
+         class="{{ 'active' if ep == 'report' and request.view_args.report_type == 'found' }}">📦 Report found item</a>
+      <a href="{{ url_for('browse') }}" class="{{ 'active' if ep in ('browse', 'item_detail') }}">🔍 Browse &amp; search</a>
+      <a href="{{ url_for('claim_list') }}" class="{{ 'active' if ep in ('claim_list', 'claim') }}">🙋 Claim an item</a>
+      <div class="nav-label">Security desk</div>
+      <a href="{{ url_for('admin_dashboard') }}" class="{{ 'active' if ep.startswith('admin') }}">🔐 Admin dashboard</a>
+      {% if is_admin %}<a href="{{ url_for('admin_logout') }}">↩️ Log out</a>{% endif %}
+    </nav>
+    <div class="sidebar-foot">Data Science mini project<br>Flask · SQLite · scikit-learn</div>
+  </aside>
+
+  <main class="main">
+    <div class="container">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+
+{% block scripts %}{% endblock %}
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

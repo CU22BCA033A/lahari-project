@@ -1,0 +1,36 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import stat with context %}
+{% block title %}Tune weights{% endblock %}
+{% block admin %}
+<h2 class="section-title" style="margin-top: 0">⚖️ Tune the match score weights</h2>
+<p class="section-sub">Move the sliders and press <b>Evaluate</b>. Weights are normalised so they add up to 1.</p>
+<form method="get">
+  <input type="hidden" name="evaluate" value="1">
+  <div class="grid cols-5">
+    {% for f in factors %}
+      <div class="card slider-card">
+        <div class="card-title" style="margin-bottom: 4px">{{ f|title }}</div>
+        <div class="w" data-norm>{{ '%.2f'|format(weights[f]) }}</div>
+        <div class="hint">normalised · raw <span data-raw>{{ '%.2f'|format(weights[f]) }}</span></div>
+        <input type="range" name="{{ f }}" min="0" max="1" step="0.05" value="{{ weights[f] }}" data-weight aria-label="{{ f }} weight">
+      </div>
+    {% endfor %}
+  </div>
+  <div class="row mt">
+    <button class="btn btn-primary" type="submit">Evaluate these weights</button>
+    <button class="btn" type="submit" formmethod="post" name="action" value="apply">Use these weights in the app</button>
+    <button class="btn" type="submit" formmethod="post" name="action" value="reset">Reset to default</button>
+  </div>
+</form>
+{% if result %}
+  <h2 class="section-title">Result</h2>
+  <div class="grid cols-3">
+    {{ stat('🥇', 'Top-1 accuracy', '%.1f%%'|format(result.top1 * 100), 'tint-green',
+            '%+.1f pts vs default weights'|format((result.top1 - default.top1) * 100)) }}
+    {{ stat('🥉', 'Top-3 accuracy', '%.1f%%'|format(result.top3 * 100), 'tint-green',
+            '%+.1f pts vs default weights'|format((result.top3 - default.top3) * 100)) }}
+    {{ stat('📐', 'Mean reciprocal rank', '%.3f'|format(result.mrr), 'tint-blue',
+            'default: %.3f'|format(default.mrr)) }}
+  </div>
+{% endif %}
+{% endblock %}

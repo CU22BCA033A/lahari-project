@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import item_card with context %}
+{% block title %}Claim {{ item.item_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>🙋 Claim this item</h1>
+  <p>Answer the finder's secret question. If it is correct, you will see the finder's contact and where the item is kept.</p>
+</div>
+
+<div class="grid cols-2">
+  <div>
+    {{ item_card(item, link=false, show_photo=true) }}
+    {% if not revealed %}
+      <div class="question">🔐 Verification question<b>{{ item.verification_question }}</b></div>
+    {% endif %}
+  </div>
+
+  <div>
+    {% if revealed %}
+      <div class="reveal">
+        <h3>✅ Verified! Here is how to collect your item</h3>
+        <dl>
+          <dt>👤 Finder</dt><dd>{{ item.reporter_name }}</dd>
+          <dt>📞 Contact</dt><dd>{{ item.contact }}</dd>
+          <dt>📦 Kept at</dt><dd>{{ item.kept_at }}</dd>
+        </dl>
+        <p style="margin-bottom:0">The status is now <b>Claimed</b>. The security desk marks it
+          <b>Returned</b> after the handover.</p>
+      </div>
+    {% elif item.status not in ('Reported', 'Matched') %}
+      <div class="card empty"><div class="big">🔒</div><p>This item is already <b>{{ item.status }}</b>.</p></div>
+    {% elif attempts_left <= 0 %}
+      <div class="flash flash-error">Too many wrong answers for this item. Please visit the security desk.</div>
+    {% else %}
+      <form class="card" method="post">
+        <div class="card-title">Your details</div>
+        <label for="name">Your name *</label>
+        <input type="text" id="name" name="name" maxlength="60" required>
+        <label for="contact">Your phone or email *</label>
+        <input type="text" id="contact" name="contact" maxlength="80" required>
+        <label for="lost_id">Your lost report ID <span class="hint">(optional, e.g. 152)</span></label>
+        <input type="number" id="lost_id" name="lost_id" min="1">
+        <label for="answer">Your answer *</label>
+        <input type="text" id="answer" name="answer" maxlength="100" required autocomplete="off">
+        <p class="hint">Attempts left: {{ attempts_left }}</p>
+        <button class="btn btn-primary btn-block" type="submit">Verify &amp; claim</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

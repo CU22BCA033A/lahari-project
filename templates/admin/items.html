@@ -1,0 +1,56 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import status_pill, type_pill with context %}
+{% block title %}Manage items{% endblock %}
+{% block admin %}
+<div class="grid split-2-3">
+  <form class="card" method="post">
+    <div class="card-title">Update an item</div>
+    <div class="grid cols-2" style="gap: 12px">
+      <div><label for="item_id">Item ID</label><input type="number" id="item_id" name="item_id" min="1" required></div>
+      <div><label for="status">New status</label>
+        <select id="status" name="status">{% for s in statuses %}<option>{{ s }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="row mt">
+      <button class="btn btn-primary" name="action" value="status">Update status</button>
+      <button class="btn btn-danger" name="action" value="delete"
+              onclick="return confirm('Delete this item permanently?')">🗑️ Delete item</button>
+    </div>
+  </form>
+  <div class="card">
+    <div class="card-title">⚙️ Data &amp; model tools</div>
+    <p class="hint" style="margin-top: 0">Retrain the category classifier with the current reports, or create a fresh
+      synthetic dataset (this deletes all current data).</p>
+    <form method="post" action="{{ url_for('admin_tools') }}" class="row">
+      <button class="btn" name="action" value="retrain">🧠 Retrain classifier</button>
+      <button class="btn btn-danger" name="action" value="regenerate"
+              onclick="return confirm('This deletes ALL data and creates new synthetic data. Continue?')">♻️ Regenerate dataset</button>
+    </form>
+  </div>
+</div>
+
+<div class="row" style="margin: 24px 0 12px">
+  <h2 class="section-title" style="margin: 0">All reports <span class="hint">({{ total }})</span></h2>
+  <div class="spacer"></div>
+  <form method="get" class="row"><input type="search" name="q" value="{{ q }}" placeholder="Search ID, name, contact…" style="width: 260px">
+    <button class="btn btn-sm">Search</button></form>
+</div>
+<p class="section-sub">Admins can see contact details. Secret answers always stay hidden.</p>
+<div class="table-wrap"><table class="table">
+  <tr><th>ID</th><th>Type</th><th>Item</th><th>Category</th><th>Location</th><th>Date</th><th>Status</th>
+      <th>Reporter</th><th>Contact</th><th>Kept at</th></tr>
+  {% for i in items %}
+  <tr><td><a href="{{ url_for('item_detail', item_id=i.id) }}">#{{ i.id }}</a></td><td>{{ type_pill(i.report_type) }}</td>
+    <td>{{ i.item_name }}</td><td>{{ i.category }}</td><td>{{ i.location }}</td>
+    <td>{{ i.date_time.strftime('%d %b %Y') }}</td>
+    <td>{{ status_pill(i.status) }}{% if i.expired %} <span class="pill pill-expired">30+ d</span>{% endif %}</td>
+    <td>{{ i.reporter_name }}</td><td>{{ i.contact }}</td><td>{{ i.kept_at or '—' }}</td></tr>
+  {% endfor %}
+</table></div>
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a href="{{ url_for('admin_items', q=q, page=page - 1) }}">← Prev</a>{% endif %}
+  <span class="current">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('admin_items', q=q, page=page + 1) }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

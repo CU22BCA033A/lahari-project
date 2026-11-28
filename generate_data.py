@@ -16,10 +16,10 @@ that copy real life:
 Run:  python generate_data.py
 """
 
+import csv
+import os
 import random
 from datetime import datetime, timedelta
-
-import pandas as pd
 
 import database as db
 from config import COLOR_FAMILIES, CSV_PATH, LOCATION_NAMES, LOCATIONS
@@ -440,7 +440,7 @@ def make_record(obj, report_type, location, color, when, pair_id=None):
         "color": color,
         "location": location,
         "date_time": when.strftime("%Y-%m-%d %H:%M:%S"),
-        "photo_path": None,
+        "photo": None,
         "kept_at": None,
         "reporter_name": name,
         "contact": contact,
@@ -539,9 +539,11 @@ def generate_records():
 
 def load_into_database(records, claims):
     db.reset_database()
+    records = sorted(records, key=lambda r: r["created_at"])
+    new_ids = db.insert_many_items(records)
+
     found_id_by_pair, lost_id_by_pair = {}, {}
-    for rec in sorted(records, key=lambda r: r["created_at"]):
-        new_id = db.insert_item(rec)
+    for rec, new_id in zip(records, new_ids):
         if rec["pair_id"]:
             target = found_id_by_pair if rec["report_type"] == "found" else lost_id_by_pair
             target[rec["pair_id"]] = new_id
@@ -559,16 +561,25 @@ def load_into_database(records, claims):
                         0, None, None, "Rejected")
 
 
+def save_csv(records):
+    """Also save the data as a CSV file (you can open it in Excel)."""
+    os.makedirs(os.path.dirname(CSV_PATH), exist_ok=True)
+    with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(records[0].keys()))
+        writer.writeheader()
+        writer.writerows(records)
+
+
 def main():
+    random.seed(42)   # reset the seed so every run gives the same data
     records, claims = generate_records()
-    df = pd.DataFrame(records)
-    df.to_csv(CSV_PATH, index=False)
+    save_csv(records)
     load_into_database(records, claims)
-    print(f"Generated {len(df)} records "
-          f"({(df.report_type == 'lost').sum()} lost, {(df.report_type == 'found').sum()} found, "
+    lost = sum(r["report_type"] == "lost" for r in records)
+    print(f"Generated {len(records)} records ({lost} lost, {len(records) - lost} found, "
           f"{NUM_PAIRS} true pairs)")
     print(f"Saved CSV  -> {CSV_PATH}")
-    print("Loaded into SQLite database.")
+    print("Loaded into the database.")
 
 
 if __name__ == "__main__":

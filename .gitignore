@@ -2,8 +2,7 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.vercel/
 data/*.db
 models/*.pkl
-uploads/*
-!uploads/.gitkeep
 .DS_Store

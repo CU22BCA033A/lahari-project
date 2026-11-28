@@ -19,80 +19,74 @@ Run:  python evaluate.py      (prints results and saves reports/evaluation_repor
 
 import os
 
-import pandas as pd
+import numpy as np
 
 from classifier import train_and_evaluate
 from config import MATCH_WEIGHTS, REPORT_PATH
-from matching import FACTORS, build_vectorizer, item_text, score_candidates
+from matching import FACTORS, factor_matrices
 
 
-def evaluate_matching(items_df, weights=None):
-    """Return a dict with top-1 / top-3 accuracy and the rank for every query."""
-    weights = weights or MATCH_WEIGHTS
-    paired = items_df[items_df["pair_id"].notna()]
-    lost_queries = paired[paired["report_type"] == "lost"]
-    found_items = items_df[items_df["report_type"] == "found"]
-    vectorizer = build_vectorizer(items_df)
-    found_vectors = vectorizer.transform(found_items.apply(item_text, axis=1))  # compute once
+def prepare(items):
+    """
+    Pick the lost items that have a true partner, and all found items.
+    Then compute the factor score matrices ONCE.
+    """
+    lost = [i for i in items if i["report_type"] == "lost" and i["pair_id"]]
+    found = [i for i in items if i["report_type"] == "found"]
+    matrices = factor_matrices(lost, found, items)
+    # column index of the true partner for every lost item
+    column_of_pair = {f["pair_id"]: c for c, f in enumerate(found) if f["pair_id"]}
+    true_columns = np.array([column_of_pair[l["pair_id"]] for l in lost])
+    return matrices, true_columns
 
-    ranks = []
-    for _, query in lost_queries.iterrows():
-        scored = score_candidates(query, found_items, vectorizer, weights, found_vectors)
-        ranked_pairs = list(scored["pair_id"])
-        rank = ranked_pairs.index(query["pair_id"]) + 1   # position of the true partner
-        ranks.append({"lost_id": query["id"], "item_name": query["item_name"], "rank": rank,
-                      "top_score": scored["match_score"].iloc[0]})
 
-    ranks_df = pd.DataFrame(ranks)
-    n = len(ranks_df)
+def accuracy_for_weights(prepared, weights):
+    """Top-1 / Top-3 accuracy and mean reciprocal rank for one set of weights."""
+    matrices, true_columns = prepared
+    total = sum(weights.values()) or 1
+    final = sum(weights[f] * matrices[f] for f in FACTORS) / total   # weighted sum of matrices
+    if len(true_columns) == 0:
+        return {"queries": 0, "top1": 0, "top3": 0, "mrr": 0}
+    rows = np.arange(len(true_columns))
+    true_scores = final[rows, true_columns]
+    # rank = 1 + number of found items with a HIGHER score than the true partner
+    ranks = 1 + (final > true_scores[:, None]).sum(axis=1)
     return {
-        "queries": n,
-        "top1": (ranks_df["rank"] == 1).mean() if n else 0,
-        "top3": (ranks_df["rank"] <= 3).mean() if n else 0,
-        "mrr": (1 / ranks_df["rank"]).mean() if n else 0,   # mean reciprocal rank
-        "ranks": ranks_df,
+        "queries": int(len(ranks)),
+        "top1": float((ranks == 1).mean()),
+        "top3": float((ranks <= 3).mean()),
+        "mrr": float((1 / ranks).mean()),     # mean reciprocal rank
     }
 
 
-def text_only_weights():
-    return {f: (1.0 if f == "text" else 0.0) for f in FACTORS}
+def evaluate_matching(items, weights=None):
+    return accuracy_for_weights(prepare(items), weights or MATCH_WEIGHTS)
 
 
-def ablation_study(items_df, weights=None):
+def ablation_study(items, weights=None, prepared=None):
     """Remove one factor at a time and see how much accuracy drops."""
     weights = weights or MATCH_WEIGHTS
-    rows = []
-    full = evaluate_matching(items_df, weights)
-    rows.append({"Setting": "All factors (our model)", "Top-1": full["top1"], "Top-3": full["top3"]})
-    base = evaluate_matching(items_df, text_only_weights())
-    rows.append({"Setting": "Text only (baseline)", "Top-1": base["top1"], "Top-3": base["top3"]})
+    prepared = prepared or prepare(items)
+    settings = [("All factors (our model)", weights),
+                ("Text only (baseline)", {f: (1.0 if f == "text" else 0.0) for f in FACTORS})]
     for factor in FACTORS:
-        w = dict(weights)
-        w[factor] = 0.0
-        r = evaluate_matching(items_df, w)
-        rows.append({"Setting": f"Without {factor}", "Top-1": r["top1"], "Top-3": r["top3"]})
-    return pd.DataFrame(rows)
+        settings.append((f"Without {factor}", {**weights, factor: 0.0}))
+    rows = []
+    for name, w in settings:
+        result = accuracy_for_weights(prepared, w)
+        rows.append({"setting": name, "top1": result["top1"], "top3": result["top3"]})
+    return rows
 
 
 def main():
     import database as db
     items = db.get_all_items()
-    lines = []
+    lines = ["=" * 60, "SMART MATCHING EVALUATION", "=" * 60, f"Weights: {MATCH_WEIGHTS}",
+             f"{'Setting':28s} {'Top-1':>8s} {'Top-3':>8s}"]
+    for row in ablation_study(items):
+        lines.append(f"{row['setting']:28s} {row['top1'] * 100:7.1f}% {row['top3'] * 100:7.1f}%")
 
-    lines.append("=" * 60)
-    lines.append("SMART MATCHING EVALUATION")
-    lines.append("=" * 60)
-    lines.append(f"Weights: {MATCH_WEIGHTS}")
-    ablation = ablation_study(items)
-    table = ablation.copy()
-    table["Top-1"] = (table["Top-1"] * 100).round(1).astype(str) + " %"
-    table["Top-3"] = (table["Top-3"] * 100).round(1).astype(str) + " %"
-    lines.append(table.to_string(index=False))
-
-    lines.append("")
-    lines.append("=" * 60)
-    lines.append("AUTO-CATEGORISATION CLASSIFIER EVALUATION")
-    lines.append("=" * 60)
+    lines += ["", "=" * 60, "AUTO-CATEGORISATION CLASSIFIER EVALUATION", "=" * 60]
     results, best, n_train, n_test = train_and_evaluate(items)
     lines.append(f"Train size = {n_train}, Test size = {n_test}")
     for name, r in results.items():
@@ -100,7 +94,10 @@ def main():
         lines.append(r["report_text"])
     lines.append(f"Best model: {best}")
     lines.append("\nConfusion matrix (rows = true, columns = predicted):")
-    lines.append(results[best]["confusion"].to_string())
+    labels = results[best]["labels"]
+    lines.append(" " * 20 + " ".join(f"{l[:5]:>5s}" for l in labels))
+    for label, row in zip(labels, results[best]["confusion"]):
+        lines.append(f"{label[:19]:20s}" + " ".join(f"{v:5d}" for v in row))
 
     report = "\n".join(lines)
     print(report)

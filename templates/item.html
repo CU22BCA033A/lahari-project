@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import item_card, match_card with context %}
+{% block title %}{{ item.item_name }} #{{ item.id }}{% endblock %}
+{% block content %}
+{% if is_new %}
+  <div class="flash flash-success">✅ Report saved! Your report ID is <b>#{{ item.id }}</b> — keep it, you will need it to claim.</div>
+{% endif %}
+<div class="row" style="margin-bottom: 16px">
+  <a href="{{ url_for('browse') }}">← Back to browse</a>
+</div>
+
+<div class="grid split-3-2">
+  {{ item_card(item, link=false, show_photo=true) }}
+  <div class="card">
+    <div class="card-title">What happens next?</div>
+    {% if item.report_type == 'found' and item.status in ('Reported', 'Matched') %}
+      <p class="hint" style="margin-top:0">Is this yours? Answer the finder's secret question to see where to collect it.</p>
+      <a class="btn btn-primary btn-block" href="{{ url_for('claim', item_id=item.id) }}">🙋 This is mine — claim it</a>
+    {% elif item.report_type == 'lost' and item.status in ('Reported', 'Matched') %}
+      <p class="hint" style="margin-top:0">Look at the smart matches below. If one of the found items is yours,
+        open it and claim it with your report ID <b>#{{ item.id }}</b>.</p>
+    {% else %}
+      <p class="hint" style="margin-top:0">This item is already <b>{{ item.status }}</b>.</p>
+    {% endif %}
+    {% if item.expired %}
+      <div class="notice" style="margin: 12px 0 0">⏰ Open for {{ item.days_open }} days (more than 30) — flagged as expired.</div>
+    {% endif %}
+  </div>
+</div>
+
+<h2 class="section-title">🤖 Top {{ matches|length }} smart matches</h2>
+<p class="section-sub">Most similar open {{ 'found' if item.report_type == 'lost' else 'lost' }} reports,
+  ranked by the multi-factor match score. The bars show each factor (0 to 1).</p>
+{% if matches %}
+  <div class="grid cols-3">{% for m in matches %}{{ match_card(m, best=loop.first) }}{% endfor %}</div>
+{% else %}
+  <div class="card empty"><div class="big">🕵️</div><p>No open reports to compare with yet. Check back later!</p></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import item_card with context %}
+{% block title %}Claim an item{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>🙋 Claim an item</h1>
+  <p>Find your item among the unclaimed found items, open it and answer the finder's secret question.
+     Tip: <a href="{{ url_for('report', report_type='lost') }}">report your lost item</a> first — we will suggest the best matches.</p>
+</div>
+{% if items %}
+  <div class="grid cols-3">
+    {% for i in items[:30] %}{{ item_card(i) }}{% endfor %}
+  </div>
+  {% if items|length > 30 %}
+    <div class="center mt"><a class="btn" href="{{ url_for('browse', type='found', submitted=1, status=['Reported', 'Matched']) }}">
+      See all {{ items|length }} unclaimed found items →</a></div>
+  {% endif %}
+{% else %}
+  <div class="card empty"><div class="big">📭</div><p>There are no unclaimed found items right now.</p></div>
+{% endif %}
+{% endblock %}

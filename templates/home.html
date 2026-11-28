@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat, item_card with context %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<section class="hero">
+  <span class="chip">✨ Data Science powered</span>
+  <h1>Lost something on campus? Let's find it.</h1>
+  <p>Report lost or found items in seconds. Our matching engine compares the description, category,
+     location, colour and time to suggest the most likely matches automatically.</p>
+  <div class="row">
+    <a class="btn btn-white" href="{{ url_for('report', report_type='lost') }}">📝 I lost something</a>
+    <a class="btn btn-light" href="{{ url_for('report', report_type='found') }}">📦 I found something</a>
+  </div>
+</section>
+
+<div class="grid cols-4">
+  {{ stat('🔴', 'Lost reports', k.total_lost, 'tint-red') }}
+  {{ stat('🟢', 'Found reports', k.total_found, 'tint-green') }}
+  {{ stat('🤝', 'Items returned', k.returned, 'tint-violet') }}
+  {{ stat('📈', 'Return rate', '%.1f%%'|format(k.return_rate), 'tint-blue',
+          'avg. %.1f days to return'|format(k.avg_days_to_return)) }}
+</div>
+
+<h2 class="section-title">How it works</h2>
+<p class="section-sub">Four simple steps from "I lost it" to "I got it back".</p>
+<div class="grid cols-4">
+  {% for title, text in [('Report', 'Describe the lost or found item, where and when.'),
+                         ('Smart match', 'We show the top 3 likely matches with a confidence %.'),
+                         ('Verify', 'The owner answers a secret question set by the finder.'),
+                         ('Collect', 'Contact details are shown only after a correct answer.')] %}
+    <div class="card step"><div class="step-num">{{ loop.index }}</div><b>{{ title }}</b><p>{{ text }}</p></div>
+  {% endfor %}
+</div>
+
+<div class="row" style="margin-top: 30px">
+  <div><h2 class="section-title" style="margin-top:0">Latest reports</h2>
+    <p class="section-sub">The newest lost and found reports on campus.</p></div>
+  <div class="spacer"></div>
+  <a class="btn btn-sm" href="{{ url_for('browse') }}">See all →</a>
+</div>
+<div class="grid cols-3">
+  {% for item in latest %}{{ item_card(item) }}{% endfor %}
+</div>
+{% endblock %}

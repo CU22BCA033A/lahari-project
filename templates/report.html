@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% set found = report_type == 'found' %}
+{% block title %}Report {{ report_type }} item{% endblock %}
+{% block content %}
+<div class="page-head">
+  {% if found %}
+    <h1>📦 Report a found item</h1>
+    <p>Thank you for helping! Fields marked * are required. Your contact details are never shown publicly.</p>
+  {% else %}
+    <h1>📝 Report a lost item</h1>
+    <p>The more detail you give, the better the matches. Fields marked * are required.</p>
+  {% endif %}
+</div>
+
+<form method="post" enctype="multipart/form-data" data-predict-form novalidate>
+  <div class="grid split-3-2">
+    <div class="card">
+      <div class="form-step"><span>1</span> About the item</div>
+      <label for="item_name">Item name *</label>
+      <input type="text" id="item_name" name="item_name" maxlength="60" required
+             value="{{ form.item_name }}" placeholder="e.g. Mobile phone, Water bottle">
+
+      <label for="description">Description *
+        <span class="hint">— colour, brand, stickers, scratches…</span></label>
+      <textarea id="description" name="description" maxlength="500" required
+        placeholder="{{ 'e.g. Black phone with a cracked screen and a cartoon sticker. Do NOT write the secret answer here.' if found else 'e.g. Black Samsung phone with a cracked screen and a blue back cover' }}">{{ form.description }}</textarea>
+
+      <div class="ai-box" id="ai-box">🤖 <strong>AI suggestion:</strong> this looks like
+        <b></b> (<span data-conf></span>% sure). The category below was filled in for you — you can change it.</div>
+
+      <div class="grid cols-2">
+        <div>
+          <label for="category">Category *</label>
+          <select id="category" name="category" data-chosen="{{ '1' if form.category else '0' }}">
+            {% for c in categories %}<option {{ 'selected' if form.category == c }}>{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="color">Colour *</label>
+          <select id="color" name="color">
+            {% for c in colors %}<option {{ 'selected' if form.color == c }}>{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <label for="photo">Photo <span class="hint">(optional, JPG or PNG, max 1.5 MB)</span></label>
+      <input type="file" id="photo" name="photo" accept="image/jpeg,image/png">
+    </div>
+
+    <div class="grid" style="align-content: start">
+      <div class="card">
+        <div class="form-step"><span>2</span> Where &amp; when was it {{ report_type }}?</div>
+        <label for="location">Location *</label>
+        <select id="location" name="location">
+          {% for l in locations %}<option {{ 'selected' if form.location == l }}>{{ l }}</option>{% endfor %}
+        </select>
+        <div class="grid cols-2">
+          <div><label for="date">Date *</label>
+            <input type="date" id="date" name="date" max="{{ today }}" value="{{ form.date or today }}"></div>
+          <div><label for="time">Approx. time *</label>
+            <input type="time" id="time" name="time" value="{{ form.time or time_now }}"></div>
+        </div>
+        {% if found %}
+          <label for="kept_at">Where is it kept now? *</label>
+          <input type="text" id="kept_at" name="kept_at" maxlength="100" value="{{ form.kept_at }}"
+                 placeholder="e.g. Security desk at main gate">
+        {% endif %}
+      </div>
+
+      {% if found %}
+      <div class="card">
+        <div class="form-step"><span>3</span> Secret question 🔐</div>
+        <p class="hint" style="margin: 4px 0 0">Ask something only the real owner knows (brand, sticker, wallpaper…).</p>
+        <label for="verification_question">Question for the owner *</label>
+        <input type="text" id="verification_question" name="verification_question" maxlength="150"
+               value="{{ form.verification_question }}" placeholder="e.g. What is the brand of the phone?">
+        <label for="verification_answer">Answer (kept secret) *</label>
+        <input type="password" id="verification_answer" name="verification_answer" maxlength="100">
+      </div>
+      {% endif %}
+
+      <div class="card">
+        <div class="form-step"><span>{{ 4 if found else 3 }}</span> Your contact <span class="hint">(private)</span></div>
+        <label for="reporter_name">Your name *</label>
+        <input type="text" id="reporter_name" name="reporter_name" maxlength="60" value="{{ form.reporter_name }}">
+        <label for="contact">Phone (10 digits) or email *</label>
+        <input type="text" id="contact" name="contact" maxlength="80" value="{{ form.contact }}">
+      </div>
+    </div>
+  </div>
+  <div class="row mt">
+    <button class="btn btn-primary" type="submit">Submit report →</button>
+    <span class="hint">After submitting you will see the top 3 smart matches.</span>
+  </div>
+</form>
+{% endblock %}

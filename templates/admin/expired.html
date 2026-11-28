@@ -1,0 +1,20 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import status_pill, type_pill with context %}
+{% block title %}Expired items{% endblock %}
+{% block admin %}
+<div class="row">
+  <div><h2 class="section-title" style="margin-top: 0">⏰ Unclaimed for more than {{ days }} days</h2>
+    <p class="section-sub"><b>{{ items|length }}</b> items flagged. Found items can be sent to the college store or donated;
+      lost reports can be closed.</p></div>
+  <div class="spacer"></div>
+  <a class="btn" href="{{ url_for('admin_expired', format='csv') }}">⬇️ Download CSV</a>
+</div>
+<div class="table-wrap"><table class="table">
+  <tr><th>ID</th><th class="num">Days open</th><th>Type</th><th>Item</th><th>Category</th><th>Location</th><th>Date</th><th>Status</th></tr>
+  {% for i in items %}
+  <tr><td><a href="{{ url_for('item_detail', item_id=i.id) }}">#{{ i.id }}</a></td><td class="num"><b>{{ i.days_open }}</b></td>
+    <td>{{ type_pill(i.report_type) }}</td><td>{{ i.item_name }}</td><td>{{ i.category }}</td><td>{{ i.location }}</td>
+    <td>{{ i.date_time.strftime('%d %b %Y') }}</td><td>{{ status_pill(i.status) }}</td></tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

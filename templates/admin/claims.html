@@ -1,0 +1,41 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import stat with context %}
+{% block title %}Claims{% endblock %}
+{% block admin %}
+<div class="grid cols-3">
+  {{ stat('⏳', 'Waiting for handover', pending|length, 'tint-amber') }}
+  {{ stat('✅', 'Correct answers', correct, 'tint-green') }}
+  {{ stat('❌', 'Wrong answers', wrong, 'tint-red') }}
+</div>
+
+<h2 class="section-title">Waiting for handover</h2>
+<p class="section-sub">These people answered correctly. Mark the item Returned after you hand it over.</p>
+{% if pending %}
+<div class="table-wrap"><table class="table">
+  <tr><th>Claim</th><th>Item</th><th>Claimant</th><th>Contact</th><th>Lost report</th><th>Claimed at</th><th></th></tr>
+  {% for c in pending %}
+  <tr><td>#{{ c.id }}</td><td><a href="{{ url_for('item_detail', item_id=c.found_item_id) }}">#{{ c.found_item_id }} {{ c.item_name }}</a></td>
+    <td>{{ c.claimant_name }}</td><td>{{ c.claimant_contact }}</td>
+    <td>{% if c.lost_item_id %}<a href="{{ url_for('item_detail', item_id=c.lost_item_id) }}">#{{ c.lost_item_id }}</a>{% else %}—{% endif %}</td>
+    <td>{{ c.claimed_at }}</td>
+    <td><form method="post" class="row" style="gap: 6px; flex-wrap: nowrap">
+      <input type="hidden" name="claim_id" value="{{ c.id }}">
+      <button class="btn btn-sm btn-primary" name="action" value="return">✅ Returned</button>
+      <button class="btn btn-sm btn-danger" name="action" value="reject">Reject</button></form></td></tr>
+  {% endfor %}
+</table></div>
+{% else %}
+  <div class="card empty"><div class="big">🎉</div><p>No claims are waiting for a handover.</p></div>
+{% endif %}
+
+<h2 class="section-title">All claim attempts</h2>
+<div class="table-wrap"><table class="table">
+  <tr><th>Claim</th><th>Item</th><th>Claimant</th><th>Contact</th><th>Answer given</th><th>Result</th><th>Claimed at</th><th>Admin status</th></tr>
+  {% for c in claims %}
+  <tr><td>#{{ c.id }}</td><td>#{{ c.found_item_id }} {{ c.item_name }}</td><td>{{ c.claimant_name }}</td>
+    <td>{{ c.claimant_contact }}</td><td>{{ c.answer_given }}</td>
+    <td>{% if c.is_correct %}<span class="pill pill-Returned">Correct</span>{% else %}<span class="pill pill-lost">Wrong</span>{% endif %}</td>
+    <td>{{ c.claimed_at }}</td><td>{{ c.admin_status }}</td></tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

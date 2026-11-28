@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_macros.html" import item_card, status_pill, type_pill with context %}
+{% block title %}Browse & search{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>🔍 Browse &amp; search</h1>
+  <p>Spelling mistakes are fine — try “walet” or “bottel”.</p>
+</div>
+
+<form class="card" method="get" action="{{ url_for('browse') }}">
+  <input type="hidden" name="submitted" value="1">
+  <input type="hidden" name="view" value="{{ view }}">
+  <div class="grid" style="grid-template-columns: 3fr 1fr; gap: 12px">
+    <input type="search" name="q" value="{{ q }}" placeholder="🔎  Search items, colours, places…" aria-label="Search">
+    <select name="type" aria-label="Report type">
+      <option value="all">Lost &amp; found</option>
+      <option value="lost" {{ 'selected' if report_type == 'lost' }}>Lost only</option>
+      <option value="found" {{ 'selected' if report_type == 'found' }}>Found only</option>
+    </select>
+  </div>
+  <div class="grid cols-4" style="gap: 12px">
+    <div><label for="category">Category</label>
+      <select id="category" name="category"><option value="">All categories</option>
+        {% for c in categories %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}</select></div>
+    <div><label for="location">Location</label>
+      <select id="location" name="location"><option value="">All locations</option>
+        {% for l in locations %}<option {{ 'selected' if location == l }}>{{ l }}</option>{% endfor %}</select></div>
+    <div><label for="from">From</label><input type="date" id="from" name="from" value="{{ date_from }}"></div>
+    <div><label for="to">To</label><input type="date" id="to" name="to" value="{{ date_to }}"></div>
+  </div>
+  <label>Status</label>
+  <div class="row">
+    <div class="checks">
+      {% for s in all_statuses %}
+        <label class="check"><input type="checkbox" name="status" value="{{ s }}" {{ 'checked' if s in statuses }}> {{ s }}</label>
+      {% endfor %}
+    </div>
+    <div class="spacer"></div>
+    <a class="btn" href="{{ url_for('browse') }}">Reset</a>
+    <button class="btn btn-primary" type="submit">Search</button>
+  </div>
+</form>
+
+<div class="row" style="margin: 20px 0 12px">
+  <div><b>{{ total }}</b> reports found{% if q %} for “{{ q }}”{% endif %}</div>
+  <div class="spacer"></div>
+  <div class="segmented">
+    <a class="{{ 'active' if view != 'table' }}" href="{{ url_for('browse', **dict(query_args, view='cards')) }}">▦ Cards</a>
+    <a class="{{ 'active' if view == 'table' }}" href="{{ url_for('browse', **dict(query_args, view='table')) }}">☰ Table</a>
+  </div>
+</div>
+
+{% if not items %}
+  <div class="card empty"><div class="big">🔍</div><p>No reports match your search. Try other words or fewer filters.</p></div>
+{% elif view == 'table' %}
+  <div class="table-wrap"><table class="table">
+    <tr><th>ID</th><th>Type</th><th>Item</th><th>Category</th><th>Colour</th><th>Location</th><th>Date</th><th>Status</th></tr>
+    {% for i in items %}
+    <tr><td><a href="{{ url_for('item_detail', item_id=i.id) }}">#{{ i.id }}</a></td><td>{{ type_pill(i.report_type) }}</td>
+      <td><a href="{{ url_for('item_detail', item_id=i.id) }}">{{ i.item_name }}</a></td><td>{{ i.category }}</td>
+      <td>{{ i.color }}</td><td>{{ i.location }}</td><td>{{ i.date_time.strftime('%d %b %Y') }}</td>
+      <td>{{ status_pill(i.status) }}</td></tr>
+    {% endfor %}
+  </table></div>
+{% else %}
+  <div class="grid cols-3">{% for i in items %}{{ item_card(i) }}{% endfor %}</div>
+{% endif %}
+
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a href="{{ url_for('browse', **dict(query_args, page=page - 1)) }}">← Prev</a>{% endif %}
+  {% for p in range(1, pages + 1) %}
+    {% if p == page %}<span class="current">{{ p }}</span>
+    {% elif p == 1 or p == pages or (p - page)|abs <= 2 %}<a href="{{ url_for('browse', **dict(query_args, page=p)) }}">{{ p }}</a>
+    {% elif (p - page)|abs == 3 %}<span>…</span>{% endif %}
+  {% endfor %}
+  {% if page < pages %}<a href="{{ url_for('browse', **dict(query_args, page=page + 1)) }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

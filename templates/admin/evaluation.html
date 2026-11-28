@@ -1,0 +1,70 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import stat, chart with context %}
+{% block title %}Model evaluation{% endblock %}
+{% block admin %}
+<h2 class="section-title" style="margin-top: 0">1️⃣ Smart matching accuracy</h2>
+<p class="section-sub">Uses the synthetic <b>true pairs</b> (same object reported as lost AND found). For each lost item we
+  rank all found items and check where the true partner lands.</p>
+<div class="grid cols-4">
+  {{ stat('🥇', 'Top-1 accuracy', '%.1f%%'|format(ours.top1 * 100), 'tint-green',
+          '%+.1f pts vs text only'|format((ours.top1 - baseline.top1) * 100)) }}
+  {{ stat('🥉', 'Top-3 accuracy', '%.1f%%'|format(ours.top3 * 100), 'tint-green',
+          '%+.1f pts vs text only'|format((ours.top3 - baseline.top3) * 100)) }}
+  {{ stat('📝', 'Text-only Top-1', '%.1f%%'|format(baseline.top1 * 100), 'tint-grey', 'baseline') }}
+  {{ stat('📝', 'Text-only Top-3', '%.1f%%'|format(baseline.top3 * 100), 'tint-grey', 'baseline') }}
+</div>
+
+<div class="grid split-3-2 mt">
+  <div class="card">
+    <div class="card-title">Ablation study: accuracy when each factor is removed</div>
+    <div class="card-sub">If accuracy drops when a factor is removed, that factor is useful.</div>
+    {{ chart(ablation_chart, tall=true) }}
+  </div>
+  <div class="card">
+    <div class="card-title">Weights used</div>
+    <div class="table-wrap"><table class="table">
+      <tr><th>Factor</th><th class="num">Weight</th><th>How it is calculated</th></tr>
+      {% for w in weights %}<tr><td><b>{{ w.factor|title }}</b></td><td class="num">{{ '%.2f'|format(w.weight) }}</td><td>{{ w.how }}</td></tr>{% endfor %}
+    </table></div>
+    <details class="data" open><summary>Ablation numbers</summary>
+      <div class="table-wrap"><table class="table">
+        <tr><th>Setting</th><th class="num">Top-1</th><th class="num">Top-3</th></tr>
+        {% for r in ablation %}<tr><td>{{ r.setting }}</td><td class="num">{{ '%.1f'|format(r.top1 * 100) }}%</td>
+          <td class="num">{{ '%.1f'|format(r.top3 * 100) }}%</td></tr>{% endfor %}
+      </table></div></details>
+  </div>
+</div>
+
+<h2 class="section-title">2️⃣ Auto-categorisation classifier</h2>
+<p class="section-sub">Train set: <b>{{ n_train }}</b> reports · Test set: <b>{{ n_test }}</b> reports (80 / 20 split).
+  Best model: <b>{{ best }}</b> (used in the report forms).</p>
+<div class="table-wrap"><table class="table">
+  <tr><th>Model</th><th class="num">Accuracy</th><th class="num">Precision (macro)</th><th class="num">Recall (macro)</th><th class="num">F1 (macro)</th></tr>
+  {% for m in models %}<tr><td><b>{{ m.name }}</b>{% if m.name == best %} 🏆{% endif %}</td>
+    <td class="num">{{ '%.3f'|format(m.accuracy) }}</td><td class="num">{{ '%.3f'|format(m.precision) }}</td>
+    <td class="num">{{ '%.3f'|format(m.recall) }}</td><td class="num">{{ '%.3f'|format(m.f1) }}</td></tr>{% endfor %}
+</table></div>
+
+<div class="grid split-3-2 mt">
+  <div class="card">
+    <div class="card-title">Confusion matrix — {{ best }}</div>
+    <div class="card-sub">Rows = true category, columns = predicted. Numbers on the diagonal are correct.</div>
+    <div style="overflow-x: auto"><table class="heat">
+      <tr><th></th>{% for l in labels %}<th title="{{ l }}">{{ icons.get(l, '📦') }}</th>{% endfor %}</tr>
+      {% for row in cm_rows %}
+        <tr><th class="rowhead">{{ icons.get(row.label, '📦') }} {{ row.label }}</th>
+          {% for c in row.cells %}<td style="background: {{ c.bg }}; color: {{ c.fg }}">{{ c.value or '' }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </table></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Per-category precision / recall</div>
+    <div class="table-wrap"><table class="table">
+      <tr><th>Category</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th><th class="num">n</th></tr>
+      {% for r in per_class %}<tr><td>{{ r.label }}</td><td class="num">{{ '%.2f'|format(r.precision) }}</td>
+        <td class="num">{{ '%.2f'|format(r.recall) }}</td><td class="num">{{ '%.2f'|format(r['f1-score']) }}</td>
+        <td class="num">{{ r.support|int }}</td></tr>{% endfor %}
+    </table></div>
+  </div>
+</div>
+{% endblock %}

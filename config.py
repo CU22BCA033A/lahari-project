@@ -8,14 +8,24 @@ explain in the viva, and change.
 import os
 
 # ---------------------------------------------------------------
-# File paths
+# Where are we running?
+#   * on your laptop      -> SQLite file in the data/ folder
+#   * on Vercel           -> the project folder is READ-ONLY, only /tmp can be written
+#   * DATABASE_URL is set -> use that PostgreSQL database (data is kept forever)
 # ---------------------------------------------------------------
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "data", "lost_found.db")
-CSV_PATH = os.path.join(BASE_DIR, "data", "synthetic_records.csv")
-MODEL_PATH = os.path.join(BASE_DIR, "models", "category_model.pkl")
-UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
-REPORT_PATH = os.path.join(BASE_DIR, "reports", "evaluation_report.txt")
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+WRITABLE_DIR = "/tmp" if ON_VERCEL else BASE_DIR
+
+DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+DB_PATH = os.path.join(WRITABLE_DIR, "data", "lost_found.db")
+CSV_PATH = os.path.join(WRITABLE_DIR, "data", "synthetic_records.csv")
+MODEL_PATH = os.path.join(WRITABLE_DIR, "models", "category_model.pkl")
+REPORT_PATH = os.path.join(WRITABLE_DIR, "reports", "evaluation_report.txt")
+
+# Secret key signs the login cookie. Set SECRET_KEY on Vercel for a real deployment.
+SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-change-me")
+MAX_PHOTO_BYTES = 1_500_000      # 1.5 MB photo limit
 
 # ---------------------------------------------------------------
 # Item categories
@@ -120,7 +130,7 @@ MAX_CLAIM_ATTEMPTS = 3      # wrong answers allowed per item per session
 # ---------------------------------------------------------------
 # Admin login (demo only - in a real system use proper accounts)
 # ---------------------------------------------------------------
-ADMIN_PASSWORD = "admin123"
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 
 # ---------------------------------------------------------------
 # Time slots used in the hotspot analysis
@@ -133,8 +143,3 @@ TIME_SLOTS = [
     ("Evening (17-20)", 17, 20),
     ("Night (20-6)", 20, 30),   # 20:00 to 06:00 next day
 ]
-
-# Chart colours (blue is our single "magnitude" colour)
-CHART_BLUE = "#257de0"
-CHART_ORANGE = "#f47230"
-CHART_SEQUENTIAL = ["#eaf2fc", "#a9cbf3", "#5d9fe9", "#257de0", "#1257a6", "#0b3566"]

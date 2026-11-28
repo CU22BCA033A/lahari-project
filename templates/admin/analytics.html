@@ -1,0 +1,115 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import stat, chart with context %}
+{% block title %}Analytics{% endblock %}
+{% block admin %}
+<div class="grid cols-5">
+  {{ stat('🔴', 'Lost reports', k.total_lost, 'tint-red') }}
+  {{ stat('🟢', 'Found reports', k.total_found, 'tint-green') }}
+  {{ stat('📈', 'Return rate', '%.1f%%'|format(k.return_rate), 'tint-blue') }}
+  {{ stat('⏱️', 'Avg. days to return', '%.1f'|format(k.avg_days_to_return), 'tint-orange') }}
+  {{ stat('📂', 'Open items', k.open_items, 'tint-violet') }}
+</div>
+
+<h2 class="section-title">💡 Key insights</h2>
+<p class="section-sub">Calculated automatically from the data.</p>
+<div class="grid cols-5">
+  {% for icon, title, value, detail, color in insights %}
+    <div class="card insight" style="border-left-color: {{ color }}">
+      <div style="font-size: 1.3rem">{{ icon }}</div><div class="t">{{ title }}</div>
+      <div class="v">{{ value }}</div><div class="d">{{ detail }}</div></div>
+  {% endfor %}
+</div>
+
+<h2 class="section-title">📍 Hotspot analysis</h2>
+<p class="section-sub">Where on campus are items lost the most? Darker blue = more losses. Hover a building for details.</p>
+<div class="card campus-map">
+  <div class="card-title">Campus hotspot map</div>
+  <svg viewBox="0 0 {{ campus.width }} {{ campus.height }}" role="img" aria-label="Campus map of lost items">
+    {% for r in campus.roads %}
+      <line x1="{{ r.x1 }}" y1="{{ r.y1 }}" x2="{{ r.x2 }}" y2="{{ r.y2 }}" stroke="#dfe5ee" stroke-width="12" stroke-linecap="round"/>
+    {% endfor %}
+    {% for b in campus.buildings %}
+      <g><title>{{ b.name }}: {{ b.count }} items lost</title>
+        <rect class="building" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="10"
+              fill="{{ b.fill }}" stroke="#ffffff" stroke-width="3"/>
+        {% set first_y = b.cy - 8 * (b.lines|length) + 4 %}
+        {% for line in b.lines %}
+          <text x="{{ b.cx }}" y="{{ first_y + loop.index0 * 16 }}" text-anchor="middle" font-size="13"
+                font-weight="700" fill="{{ b.text }}" font-family="Inter, sans-serif">{{ line }}</text>
+        {% endfor %}
+        <text x="{{ b.cx }}" y="{{ first_y + (b.lines|length) * 16 + 2 }}" text-anchor="middle" font-size="12"
+              fill="{{ b.text }}" font-family="Inter, sans-serif">{{ b.count }} lost</text>
+      </g>
+    {% endfor %}
+  </svg>
+  <div class="legend-bar">Fewer <div class="scale">{% for c in campus.legend %}<span style="background: {{ c }}"></span>{% endfor %}</div>
+    More losses (max {{ campus.max }})</div>
+</div>
+
+<div class="grid split-2-3 mt">
+  <div class="card">
+    <div class="card-title">🔥 Top hotspots</div>
+    {% for h in hotspots[:7] %}
+      <div class="rank-row">
+        <div class="rank-num {{ 'tint-orange' if loop.first else 'tint-blue' }}">{{ loop.index }}</div>
+        <div class="rank-body">
+          <div class="rank-name">{{ h.location }}</div>
+          <div class="rank-tags">⏰ {{ h.peak_time }} · {{ icons.get(h.top_category, '📦') }} {{ h.top_category }}</div>
+          <div class="bar"><div class="bar-fill" style="width: {{ h.bar|round|int }}%;
+               background: {{ '#f97316' if loop.first else '#2563eb' }}"></div></div>
+        </div>
+        <div class="rank-count"><b>{{ h.count }}</b><span>{{ h.share|round|int }}% of losses</span></div>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="card">
+    <div class="card-title">When &amp; where: location × time of day</div>
+    <div class="card-sub">Number of items lost in each place during each part of the day.</div>
+    <div style="overflow-x: auto">
+    <table class="heat">
+      <tr><th></th>{% for name, hours in heatmap.columns %}<th>{{ name }}<br><span class="hint">{{ hours }}</span></th>{% endfor %}</tr>
+      {% for row in heatmap.rows %}
+        <tr><th class="rowhead">{{ row.label }}</th>
+          {% for c in row.cells %}<td style="background: {{ c.bg }}; color: {{ c.fg }}">{{ c.value or '·' }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </table>
+    </div>
+  </div>
+</div>
+
+<h2 class="section-title">⏰ When are items lost?</h2>
+<p class="section-sub">The orange bar is the peak.</p>
+<div class="grid split-3-2">
+  <div class="card"><div class="card-title">Peak loss hours</div>{{ chart(charts.hours) }}</div>
+  <div class="card"><div class="card-title">Losses by day of week</div>{{ chart(charts.days) }}</div>
+</div>
+
+<h2 class="section-title">🎒 What is lost?</h2>
+<div class="grid split-2-3">
+  <div class="card"><div class="card-title">Most commonly lost categories</div>{{ chart(charts.categories, tall=true) }}</div>
+  <div class="card"><div class="card-title">Lost items per month (top 5 categories)</div>{{ chart(charts.months, tall=true) }}</div>
+</div>
+
+<h2 class="section-title">🤝 Getting items back</h2>
+<div class="grid cols-2">
+  <div class="card">
+    <div class="card-title">Return rate by category</div>
+    {% for r in return_rows %}
+      <div class="factor" style="margin: 9px 0">
+        <span style="width: 135px; color: var(--ink)">{{ icons.get(r.category, '📦') }} {{ r.category }}</span>
+        <div class="bar" style="height: 12px"><div class="bar-fill" style="width: {{ r.rate|round|int }}%"></div></div>
+        <span class="factor-val" style="width: 44px">{{ r.rate|round|int }}%</span>
+      </div>
+    {% endfor %}
+    <details class="data"><summary>Show data table</summary>
+      <div class="table-wrap"><table class="table">
+        <tr><th>Category</th><th class="num">Lost</th><th class="num">Returned</th><th class="num">Rate</th><th class="num">Avg. days</th></tr>
+        {% for r in return_rows %}<tr><td>{{ r.category }}</td><td class="num">{{ r.lost }}</td><td class="num">{{ r.returned }}</td>
+          <td class="num">{{ '%.1f'|format(r.rate) }}%</td><td class="num">{{ '%.1f'|format(r.avg_days) }}</td></tr>{% endfor %}
+      </table></div></details>
+  </div>
+  <div class="card"><div class="card-title">Days taken to return an item</div>
+    <div class="card-sub">Average: <b>{{ '%.1f'|format(k.avg_days_to_return) }} days</b></div>{{ chart(charts.return_time) }}</div>
+</div>
+<div class="card mt"><div class="card-title">Current status of lost reports</div>{{ chart(charts.status) }}</div>
+{% endblock %}

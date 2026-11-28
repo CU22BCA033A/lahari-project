@@ -1,37 +1,91 @@
 """
 database.py
 -----------
-Everything that talks to the SQLite database is kept in this file.
-SQLite stores the whole database in a single file: data/lost_found.db
+Everything that talks to the database is kept in this file.
+
+Two kinds of database are supported, with the SAME functions:
+  * SQLite     - a single file (data/lost_found.db). Used on your laptop.
+  * PostgreSQL - an online database. Used when DATABASE_URL is set
+                 (for example a free Neon or Supabase database on Vercel).
+
+All functions return normal Python dictionaries, e.g.
+    {"id": 5, "item_name": "Wallet", "date_time": datetime(...), ...}
 """
 
 import os
 import sqlite3
 from datetime import datetime
 
-import pandas as pd
+from config import DATABASE_URL, DB_PATH
 
-from config import DB_PATH
+USE_POSTGRES = bool(DATABASE_URL)
+DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+if USE_POSTGRES:
+    import psycopg2
+    import psycopg2.extras
 
 
+# ---------------------------------------------------------------
+# Connection helpers
+# ---------------------------------------------------------------
 def get_connection():
-    """Open a connection to the SQLite database file."""
+    if USE_POSTGRES:
+        return psycopg2.connect(DATABASE_URL)
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row   # lets us read rows like dictionaries
+    conn.row_factory = sqlite3.Row          # rows can be read like dictionaries
     return conn
 
 
+def run(sql, params=(), fetch=None):
+    """
+    Run one SQL statement.
+    We always write '?' for parameters; for PostgreSQL it is changed to '%s'.
+    fetch = None (no result), "one" (one row) or "all" (list of rows)
+    """
+    if USE_POSTGRES:
+        sql = sql.replace("?", "%s")
+    conn = get_connection()
+    try:
+        if USE_POSTGRES:
+            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        else:
+            cur = conn.cursor()
+        cur.execute(sql, params)
+        result = None
+        if fetch == "one":
+            row = cur.fetchone()
+            result = dict(row) if row else None
+        elif fetch == "all":
+            result = [dict(r) for r in cur.fetchall()]
+        conn.commit()
+        return result
+    finally:
+        conn.close()
+
+
+def now_str():
+    """Current time as text, e.g. '2026-11-28 14:05:00'."""
+    return datetime.now().strftime(DATE_FORMAT)
+
+
+def to_datetime(text):
+    return datetime.strptime(text, DATE_FORMAT) if text else None
+
+
+# ---------------------------------------------------------------
+# Tables
+# ---------------------------------------------------------------
 def create_tables():
     """Create the two tables if they do not exist yet."""
-    conn = get_connection()
-    cur = conn.cursor()
+    id_column = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
 
-    # One table for BOTH lost and found reports.
-    # report_type tells us which one it is.
-    cur.execute("""
+    # One table for BOTH lost and found reports. report_type tells which one it is.
+    # Dates are stored as text 'YYYY-MM-DD HH:MM:SS' (works the same in both databases).
+    run(f"""
         CREATE TABLE IF NOT EXISTS items (
-            id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+            id                    {id_column},
             report_type           TEXT NOT NULL,      -- 'lost' or 'found'
             item_name             TEXT NOT NULL,
             category              TEXT NOT NULL,
@@ -39,7 +93,7 @@ def create_tables():
             color                 TEXT,
             location              TEXT NOT NULL,
             date_time             TEXT NOT NULL,      -- when it was lost / found
-            photo_path            TEXT,
+            photo                 TEXT,               -- optional photo (base64 data URL)
             kept_at               TEXT,               -- found items only
             reporter_name         TEXT NOT NULL,
             contact               TEXT NOT NULL,      -- PRIVATE, never shown publicly
@@ -51,10 +105,9 @@ def create_tables():
             pair_id               INTEGER             -- only in synthetic data, used for evaluation
         )
     """)
-
-    cur.execute("""
+    run(f"""
         CREATE TABLE IF NOT EXISTS claims (
-            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            id               {id_column},
             found_item_id    INTEGER NOT NULL,
             lost_item_id     INTEGER,
             claimant_name    TEXT NOT NULL,
@@ -65,23 +118,18 @@ def create_tables():
             admin_status     TEXT DEFAULT 'Pending'   -- Pending / Returned / Rejected
         )
     """)
-    conn.commit()
-    conn.close()
 
 
 def reset_database():
     """Delete all data (used by the data generator)."""
-    conn = get_connection()
-    conn.execute("DROP TABLE IF EXISTS items")
-    conn.execute("DROP TABLE IF EXISTS claims")
-    conn.commit()
-    conn.close()
+    run("DROP TABLE IF EXISTS items")
+    run("DROP TABLE IF EXISTS claims")
     create_tables()
 
 
-def now_str():
-    """Current time as text, e.g. '2026-11-28 14:05:00'."""
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+def database_is_empty():
+    create_tables()
+    return run("SELECT COUNT(*) AS n FROM items", fetch="one")["n"] == 0
 
 
 # ---------------------------------------------------------------
@@ -89,10 +137,19 @@ def now_str():
 # ---------------------------------------------------------------
 ITEM_COLUMNS = [
     "report_type", "item_name", "category", "description", "color", "location",
-    "date_time", "photo_path", "kept_at", "reporter_name", "contact",
+    "date_time", "photo", "kept_at", "reporter_name", "contact",
     "verification_question", "verification_answer", "status", "created_at",
     "returned_at", "pair_id",
 ]
+
+
+def _clean_item(row):
+    """Turn the date text columns into Python datetime objects."""
+    if row:
+        row["date_time"] = to_datetime(row["date_time"])
+        row["returned_at"] = to_datetime(row["returned_at"])
+        row["created_at"] = to_datetime(row["created_at"])
+    return row
 
 
 def insert_item(item):
@@ -101,56 +158,70 @@ def insert_item(item):
     item.setdefault("status", "Reported")
     item.setdefault("created_at", now_str())
     values = [item.get(col) for col in ITEM_COLUMNS]
-
-    conn = get_connection()
     placeholders = ", ".join(["?"] * len(ITEM_COLUMNS))
-    cur = conn.execute(
-        f"INSERT INTO items ({', '.join(ITEM_COLUMNS)}) VALUES ({placeholders})",
-        values,
-    )
+    sql = f"INSERT INTO items ({', '.join(ITEM_COLUMNS)}) VALUES ({placeholders})"
+    if USE_POSTGRES:
+        return run(sql + " RETURNING id", values, fetch="one")["id"]
+    conn = get_connection()
+    cur = conn.execute(sql, values)
     conn.commit()
     new_id = cur.lastrowid
     conn.close()
     return new_id
 
 
-def get_all_items():
-    """Return all reports as a pandas DataFrame."""
+def insert_many_items(items):
+    """Insert a list of reports quickly (one connection). Returns the new ids."""
     conn = get_connection()
-    df = pd.read_sql_query("SELECT * FROM items", conn)
+    cur = conn.cursor()
+    placeholders = ", ".join(["%s" if USE_POSTGRES else "?"] * len(ITEM_COLUMNS))
+    sql = f"INSERT INTO items ({', '.join(ITEM_COLUMNS)}) VALUES ({placeholders})"
+    ids = []
+    for item in items:
+        values = [item.get(col) for col in ITEM_COLUMNS]
+        if USE_POSTGRES:
+            cur.execute(sql + " RETURNING id", values)
+            ids.append(cur.fetchone()[0])
+        else:
+            cur.execute(sql, values)
+            ids.append(cur.lastrowid)
+    conn.commit()
     conn.close()
-    df["date_time"] = pd.to_datetime(df["date_time"])
-    df["returned_at"] = pd.to_datetime(df["returned_at"])
-    return df
+    return ids
+
+
+def get_all_items(include_photo=False):
+    """Return all reports as a list of dictionaries (photo left out to save memory)."""
+    columns = "*" if include_photo else \
+        "id, " + ", ".join(c for c in ITEM_COLUMNS if c != "photo") + \
+        ", CASE WHEN photo IS NULL THEN 0 ELSE 1 END AS has_photo"
+    rows = run(f"SELECT {columns} FROM items ORDER BY id", fetch="all")
+    return [_clean_item(r) for r in rows]
 
 
 def get_item(item_id):
     """Return one report as a dictionary (or None)."""
-    conn = get_connection()
-    row = conn.execute("SELECT * FROM items WHERE id = ?", (int(item_id),)).fetchone()
-    conn.close()
-    return dict(row) if row else None
+    row = run("SELECT * FROM items WHERE id = ?", (int(item_id),), fetch="one")
+    if row:
+        row["has_photo"] = 1 if row.get("photo") else 0
+    return _clean_item(row)
+
+
+def get_photo(item_id):
+    row = run("SELECT photo FROM items WHERE id = ?", (int(item_id),), fetch="one")
+    return row["photo"] if row else None
 
 
 def update_status(item_id, status):
     """Change the status of a report. 'Returned' also saves the return time."""
-    conn = get_connection()
-    if status == "Returned":
-        conn.execute("UPDATE items SET status = ?, returned_at = ? WHERE id = ?",
-                     (status, now_str(), int(item_id)))
-    else:
-        conn.execute("UPDATE items SET status = ?, returned_at = NULL WHERE id = ?",
-                     (status, int(item_id)))
-    conn.commit()
-    conn.close()
+    returned_at = now_str() if status == "Returned" else None
+    run("UPDATE items SET status = ?, returned_at = ? WHERE id = ?",
+        (status, returned_at, int(item_id)))
 
 
 def delete_item(item_id):
-    conn = get_connection()
-    conn.execute("DELETE FROM items WHERE id = ?", (int(item_id),))
-    conn.execute("DELETE FROM claims WHERE found_item_id = ?", (int(item_id),))
-    conn.commit()
-    conn.close()
+    run("DELETE FROM items WHERE id = ?", (int(item_id),))
+    run("DELETE FROM claims WHERE found_item_id = ?", (int(item_id),))
 
 
 # ---------------------------------------------------------------
@@ -158,39 +229,28 @@ def delete_item(item_id):
 # ---------------------------------------------------------------
 def insert_claim(found_item_id, claimant_name, claimant_contact, answer_given,
                  is_correct, lost_item_id=None, claimed_at=None, admin_status="Pending"):
-    conn = get_connection()
-    conn.execute(
-        """INSERT INTO claims (found_item_id, lost_item_id, claimant_name, claimant_contact,
+    run("""INSERT INTO claims (found_item_id, lost_item_id, claimant_name, claimant_contact,
                                answer_given, is_correct, claimed_at, admin_status)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (int(found_item_id), lost_item_id, claimant_name, claimant_contact,
-         answer_given, int(is_correct), claimed_at or now_str(), admin_status),
-    )
-    conn.commit()
-    conn.close()
+         answer_given, int(is_correct), claimed_at or now_str(), admin_status))
 
 
 def get_claims():
-    conn = get_connection()
-    df = pd.read_sql_query("SELECT * FROM claims ORDER BY claimed_at DESC", conn)
-    conn.close()
-    return df
+    return run("SELECT * FROM claims ORDER BY claimed_at DESC", fetch="all")
+
+
+def get_claim(claim_id):
+    return run("SELECT * FROM claims WHERE id = ?", (int(claim_id),), fetch="one")
+
+
+def count_wrong_claims(found_item_id, claimant_contact):
+    """How many wrong answers this person already gave for this item."""
+    row = run("""SELECT COUNT(*) AS n FROM claims
+                 WHERE found_item_id = ? AND claimant_contact = ? AND is_correct = 0""",
+              (int(found_item_id), claimant_contact), fetch="one")
+    return row["n"]
 
 
 def update_claim_status(claim_id, admin_status):
-    conn = get_connection()
-    conn.execute("UPDATE claims SET admin_status = ? WHERE id = ?",
-                 (admin_status, int(claim_id)))
-    conn.commit()
-    conn.close()
-
-
-def database_is_empty():
-    """True if the database file or the items table has no data."""
-    if not os.path.exists(DB_PATH):
-        return True
-    create_tables()
-    conn = get_connection()
-    count = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-    conn.close()
-    return count == 0
+    run("UPDATE claims SET admin_status = ? WHERE id = ?", (admin_status, int(claim_id)))

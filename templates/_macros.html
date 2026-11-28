@@ -1,0 +1,70 @@
+{# Small reusable pieces of HTML ("macros") used on many pages #}
+
+{% macro status_pill(status) -%}
+  <span class="pill pill-{{ status }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro type_pill(report_type) -%}
+  <span class="pill pill-{{ report_type }}">{{ report_type|upper }}</span>
+{%- endmacro %}
+
+{% macro stat(icon, label, value, tint, note='') -%}
+  <div class="card stat">
+    <div class="stat-icon {{ tint }}">{{ icon }}</div>
+    <div><div class="stat-label">{{ label }}</div><div class="stat-value">{{ value }}</div>
+      {% if note %}<div class="stat-note">{{ note }}</div>{% endif %}</div>
+  </div>
+{%- endmacro %}
+
+{% macro item_card(item, link=true, show_photo=false) -%}
+  {% set tag = 'a' if link else 'div' %}
+  <{{ tag }} class="item-card" {% if link %}href="{{ url_for('item_detail', item_id=item.id) }}"{% endif %}>
+    <div class="item-top">
+      <span>{{ type_pill(item.report_type) }} {{ status_pill(item.status) }}
+        {% if item.expired %}<span class="pill pill-expired">⏰ 30+ days</span>{% endif %}</span>
+      <span class="item-id">#{{ item.id }}</span>
+    </div>
+    <div class="item-title">{{ icons.get(item.category, '📦') }} {{ item.item_name }}</div>
+    <div class="item-meta">🏷️ {{ item.category }} · 🎨 {{ item.color }}<br>
+      📍 {{ item.location }} · 🕒 {{ item.date_time.strftime('%d %b %Y, %H:%M') }}</div>
+    <div class="item-desc">{{ item.description }}</div>
+    {% if show_photo and item.has_photo %}
+      <img class="item-photo" src="{{ url_for('photo', item_id=item.id) }}" alt="Photo of {{ item.item_name }}">
+    {% endif %}
+  </{{ tag }}>
+{%- endmacro %}
+
+{% macro match_card(m, best=false) -%}
+  {% set score = m.match_score %}
+  {% set color = '#16a34a' if score >= 0.7 else ('#2563eb' if score >= 0.45 else '#d97706') %}
+  {% set it = m.item %}
+  <div class="match-card {{ 'match-best' if best }}">
+    {% if best %}<span class="best-tag">BEST MATCH</span>{% endif %}
+    <div class="ring" style="background: conic-gradient({{ color }} {{ (score * 360)|round|int }}deg, #eef2f7 0)">
+      <div class="ring-inner"><span class="ring-value">{{ (score * 100)|round|int }}%</span>
+        <span class="ring-label">MATCH</span></div>
+    </div>
+    <div class="center">
+      <div class="item-title">{{ icons.get(it.category, '📦') }} {{ it.item_name }}</div>
+      <div class="item-meta">#{{ it.id }} · {{ it.color }} · {{ it.location }}<br>
+        🕒 {{ it.date_time.strftime('%d %b %Y, %H:%M') }} {{ status_pill(it.status) }}</div>
+      <div class="item-desc">{{ it.description }}</div>
+    </div>
+    <div style="margin-top: 12px">
+      {% for f in factors %}
+        <div class="factor"><span class="factor-name">{{ f|title }}</span>
+          <div class="bar"><div class="bar-fill" style="width: {{ (m.scores[f] * 100)|round|int }}%"></div></div>
+          <span class="factor-val">{{ '%.2f'|format(m.scores[f]) }}</span></div>
+      {% endfor %}
+    </div>
+    <div class="spacer"></div>
+    <a class="btn btn-sm {{ 'btn-primary' if best }}" href="{{ url_for('item_detail', item_id=it.id) }}">View report</a>
+    {% if it.report_type == 'found' %}
+      <a class="btn btn-sm" style="margin-top:8px" href="{{ url_for('claim', item_id=it.id) }}">🙋 This is mine — claim it</a>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+{% macro chart(config, tall=false) -%}
+  <div class="chart-box {{ 'tall' if tall }}"><canvas data-chart="{{ config|tojson|forceescape }}"></canvas></div>
+{%- endmacro %}
